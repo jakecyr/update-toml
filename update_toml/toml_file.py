@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Any
@@ -35,16 +36,44 @@ class TOMLFile:
     def to_json(self) -> str:
         return json.dumps(self._document())
 
-    def update(self, path: str, new_value: Any) -> None:
+    @staticmethod
+    def _target(parent: Any, part: str) -> tuple[Any, str | int]:
+        # Keep existing quoted keys such as "tags[0]" addressable.
+        if part in parent:
+            return parent, part
+        match = re.fullmatch(r"([^\[\]]+)((?:\[[0-9]+\])*)", part)
+        if not match:
+            raise ValueError(f"Invalid array index in '{part}'")
+        key: str | int = match[1]
+        for index in re.findall(r"[0-9]+", match[2]):
+            parent = parent[key]
+            key = int(index)
+            if not isinstance(parent, list) or key >= len(parent):
+                raise KeyError(f"No such array element: {part}")
+        return parent, key
+
+    def _walk(self, parts: list[str]) -> Any:
         current: Any = self._document()
+        for part in parts:
+            if not isinstance(current, MutableMapping):
+                raise KeyError(part)
+            parent, key = self._target(current, part)
+            current = parent[key]
+        return current
+
+    def update(self, path: str, new_value: Any) -> None:
         parts = self._parts(path)
-        for part in parts[:-1]:
-            if not isinstance(current, MutableMapping) or part not in current:
-                raise KeyError(f"Parent table for '{path}' does not exist")
-            current = current[part]
+        current = self._walk(parts[:-1])
         if not isinstance(current, MutableMapping):
             raise TypeError(f"Parent of '{path}' is not a table")
-        current[parts[-1]] = new_value
+        parent, key = self._target(current, parts[-1])
+        if (
+            isinstance(key, int)
+            and isinstance(parent[key], MutableMapping)
+            and not isinstance(new_value, dict)
+        ):
+            raise TypeError(f"Expected a table at '{path}'")
+        parent[key] = new_value
 
     def path_exists(self, path: str) -> bool:
         try:
@@ -60,15 +89,10 @@ class TOMLFile:
             return ""
 
     def get_value(self, path: str) -> Any:
-        current: Any = self._document()
-        for part in self._parts(path):
-            if not isinstance(current, MutableMapping) or part not in current:
-                raise KeyError(path)
-            current = current[part]
-        return current
+        return self._walk(self._parts(path))
 
     def save(self) -> None:
         # Serialize before opening the file so serialization errors cannot truncate it.
-        contents = toml.dumps(self._document())
-        with open(self._file_path, "w", encoding="utf-8", newline="") as f:
+        contents = toml.dumps(self._document()).encode("utf-8")
+        with open(self._file_path, "wb") as f:
             f.write(contents)

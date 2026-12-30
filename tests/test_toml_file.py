@@ -93,3 +93,43 @@ def test_crlf_preserved(tmp_path: Path) -> None:
     document.update("project.version", "2")
     document.save()
     assert path.read_bytes() == b'[project]\r\nversion = "2"\r\n'
+
+
+def test_array_elements(tmp_path: Path) -> None:
+    path = tmp_path / "sample.toml"
+    path.write_text("[[items]]\nvalues = [[1, 2]]\n", encoding="utf-8")
+    document = TOMLFile(path)
+    document.load()
+    document.update("items[0].values[0][1]", 3)
+    document.update("items[0].label", "new")
+    document.save()
+    document.load()
+    assert document.get_value("items[0].values") == [[1, 3]]
+    assert document.get_value("items[0].label") == "new"
+    assert not document.path_exists("items[0].values[1]")
+    assert document.get_value_safe("items[1].label") == ""
+
+
+def test_existing_bracket_key_takes_precedence(tmp_path: Path) -> None:
+    path = tmp_path / "sample.toml"
+    path.write_text('tags = ["one"]\n"tags[0]" = "literal"\n', encoding="utf-8")
+    document = TOMLFile(path)
+    document.load()
+    document.update("tags[0]", "changed")
+    assert document.get_value("tags[0]") == "changed"
+    assert document.get_value("tags") == ["one"]
+
+
+def test_replace_table_element_with_dict(tmp_path: Path) -> None:
+    path = tmp_path / "sample.toml"
+    path.write_text(
+        'contacts = [{name = "old"}]\n[[authors]]\nname = "old"\n', encoding="utf-8"
+    )
+    document = TOMLFile(path)
+    document.load()
+    for key in ("contacts[0]", "authors[0]"):
+        document.update(key, {"name": "new"})
+    document.save()
+    document.load()
+    assert document.get_value("contacts") == [{"name": "new"}]
+    assert document.get_value("authors") == [{"name": "new"}]
