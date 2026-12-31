@@ -24,11 +24,14 @@ class CLIInputHandler:
                 "-p",
                 "--path",
                 required=True,
-                help="Dot-separated keys, e.g. project.version",
+                help="Dot-separated keys with optional indexes, e.g. project.authors[0].name",
             )
             if command == "update":
                 subparser.add_argument(
-                    "-v", "--value", required=True, help="String value to write"
+                    "-v",
+                    "--value",
+                    required=True,
+                    help="String value, or a JSON array to replace an existing array",
                 )
         args = parser.parse_args()
         return UserInput(

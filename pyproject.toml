@@ -7,7 +7,7 @@ readme = "README.md"
 license = "MIT"
 keywords = ["toml", "requirements", "update"]
 requires-python = ">=3.10,<4.0"
-dependencies = ["tomlkit>=0.15.2,<0.16.0"]
+dependencies = ["tomlkit>=0.15.3,<0.16.0"]
 
 [project.scripts]
 update-toml = "update_toml.main:main"
