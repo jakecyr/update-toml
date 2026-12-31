@@ -120,6 +120,43 @@ def test_existing_bracket_key_takes_precedence(tmp_path: Path) -> None:
     assert document.get_value("tags") == ["one"]
 
 
+def test_create_literal_when_no_array_exists(document: TOMLFile) -> None:
+    key = "project.tags[dev]"
+    assert not document.path_exists(key)
+    assert document.get_value_safe(key) == ""
+    with pytest.raises(KeyError):
+        document.get_value(key)
+    document.update(key, "new")
+    document.save()
+    document.load()
+    assert document.get_value("project")["tags[dev]"] == "new"
+
+
+def test_quoted_bracket_key_leaves_array_untouched(document: TOMLFile) -> None:
+    document.update("project.tags", ["old"])
+    key = 'project."tags[0]"'
+    assert not document.path_exists(key)
+    assert document.get_value_safe(key) == ""
+    with pytest.raises(KeyError):
+        document.get_value(key)
+    document.update(key, "new")
+    assert document.get_value("project.tags[0]") == "new"
+    assert document.get_value("project.tags") == ["old"]
+    document.save()
+    document.load()
+    assert document.get_value(key) == "new"
+    assert document.get_value("project.tags") == ["old"]
+
+
+@pytest.mark.parametrize("index", ["-1", "abc", "1"])
+def test_invalid_index_does_not_create_key(document: TOMLFile, index: str) -> None:
+    document.update("project.tags", ["old"])
+    before = document.to_json()
+    with pytest.raises((KeyError, ValueError)):
+        document.update(f"project.tags[{index}]", "new")
+    assert document.to_json() == before
+
+
 def test_replace_table_element_with_dict(tmp_path: Path) -> None:
     path = tmp_path / "sample.toml"
     path.write_text(
@@ -129,6 +166,8 @@ def test_replace_table_element_with_dict(tmp_path: Path) -> None:
     document.load()
     for key in ("contacts[0]", "authors[0]"):
         document.update(key, {"name": "new"})
+    assert document.get_value("contacts") == [{"name": "new"}]
+    assert document.get_value("authors") == [{"name": "new"}]
     document.save()
     document.load()
     assert document.get_value("contacts") == [{"name": "new"}]

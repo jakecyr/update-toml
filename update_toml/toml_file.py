@@ -16,10 +16,12 @@ class TOMLFile:
     def __init__(self, file_path: str | Path = "pyproject.toml") -> None:
         self._file_path = file_path
         self._contents: TOMLDocument | None = None
+        self._use_crlf = False
 
     def load(self) -> None:
         with open(self._file_path, encoding="utf-8", newline="") as f:
             self._contents = toml.load(f)
+            self._use_crlf = f.newlines == "\r\n"
 
     def _document(self) -> TOMLDocument:
         if self._contents is None:
@@ -40,6 +42,11 @@ class TOMLFile:
     def _target(parent: Any, part: str) -> tuple[Any, str | int]:
         # Keep existing quoted keys such as "tags[0]" addressable.
         if part in parent:
+            return parent, part
+        if part.startswith('"') and part.endswith('"') and "[" in part:
+            return parent, part[1:-1]
+        # With no matching base key, brackets can only belong to a literal key.
+        if part.partition("[")[0] not in parent:
             return parent, part
         match = re.fullmatch(r"([^\[\]]+)((?:\[[0-9]+\])*)", part)
         if not match:
@@ -94,5 +101,8 @@ class TOMLFile:
     def save(self) -> None:
         # Serialize before opening the file so serialization errors cannot truncate it.
         contents = toml.dumps(self._document()).encode("utf-8")
+        if self._use_crlf:
+            # New tables can contain bare LF even when the original used CRLF.
+            contents = contents.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         with open(self._file_path, "wb") as f:
             f.write(contents)

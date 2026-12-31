@@ -52,6 +52,54 @@ def test_update_author_by_index(project: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "key, literal, initial",
+    [
+        ("project.tags[dev]", "tags[dev]", {}),
+        ("project.tags[0]", "tags[0]", {}),
+        ('project."tags[0]"', "tags[0]", {"tags": ["old"]}),
+    ],
+)
+def test_create_bracketed_key(
+    project: Path, key: str, literal: str, initial: dict
+) -> None:
+    path = project / "pyproject.toml"
+    path.write_text(tomlkit.dumps({"project": initial}), encoding="utf-8")
+    for command, expected in [("get", "\n"), ("exists", "False\n")]:
+        result = cli(command, "-p", key, cwd=project)
+        assert (result.returncode, result.stdout) == (0, expected)
+
+    result = cli("update", "-p", key, "-v", "new", cwd=project)
+    assert result.returncode == 0, result.stderr
+    assert tomlkit.loads(path.read_text(encoding="utf-8"))["project"] == {
+        **initial,
+        literal: "new",
+    }
+    assert cli("get", "-p", key, cwd=project).stdout == "new\n"
+    assert cli("exists", "-p", key, cwd=project).stdout == "True\n"
+
+
+@pytest.mark.parametrize("newline", [b"\r\n", b"\n"])
+def test_replace_table_array_preserves_newlines(project: Path, newline: bytes) -> None:
+    path = project / "pyproject.toml"
+    before = newline.join(
+        [
+            b"[project]",
+            b'name = "demo"',
+            b"",
+            b"[[project.authors]]",
+            b'name = "old"',
+            b"",
+        ]
+    )
+    path.write_bytes(before)
+    result = cli(
+        "update", "-p", "project.authors", "-v", '[{"name":"new"}]', cwd=project
+    )
+    assert result.returncode == 0, result.stderr
+    assert path.read_bytes() == before.replace(b'"old"', b'"new"')
+
+
+@pytest.mark.parametrize(
     "before,kept",
     [
         ('[project]\nauthors = [{name = "Old"}] # keep\n', "# keep"),

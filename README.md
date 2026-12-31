@@ -12,7 +12,7 @@ pip install update-toml
 
 ## Usage
 
-Each command accepts `--file` (`-f`), which defaults to `pyproject.toml`, and a required dot-separated `--path` (`-p`). Keys containing literal dots cannot currently be addressed. Use zero-based indexes for existing array elements. Quote paths containing brackets to prevent shell expansion. An existing literal key like `"tags[0]"` takes precedence over indexing.
+Each command accepts `--file` (`-f`), which defaults to `pyproject.toml`, and a required dot-separated `--path` (`-p`). Keys containing literal dots cannot currently be addressed. Use zero-based indexes for existing array elements. Quote paths containing brackets to prevent shell expansion.
 
 ```bash
 # Write a string, including an empty string if needed.
@@ -38,6 +38,18 @@ An individual table in an array can only be replaced with another table. This ap
 `update` can create the final key but its parent tables and indexed elements must already exist. Root-level keys are supported. Paths with empty segments are invalid. `get` is primarily intended for scalar values and prints Python's string representation. Use `update-toml --help` or `update-toml COMMAND --help` for options.
 
 Successful commands exit with status 0; file, TOML parsing, and path errors exit with status 1; argument errors exit with status 2. Errors go to stderr. Saving rewrites the file in place; coordinate concurrent writers and keep backups of important files.
+
+### Brackets in keys
+
+The CLI and Python API first look for an exact key. If `tags` is absent, `project.tags[dev]` and `project.tags[0]` can both create literal keys. If `tags` exists and there is no exact match, `project.tags[0]` selects the first array element. Invalid or out-of-range indexes fail on update and leave the file unchanged.
+
+To create or read a literal key alongside an array, keep double quotes around the bracketed part of the path. The outer single quotes below protect the path from the shell.
+
+```bash
+# Given tags = ["old"] in [project], leave the array untouched.
+update-toml update -p 'project."tags[0]"' -v new
+update-toml get -p 'project.tags[0]'  # prints new because the exact key now exists
+```
 
 ## Python API
 
